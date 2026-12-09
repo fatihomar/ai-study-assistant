@@ -1,0 +1,37 @@
+from config import MAX_QUIZ_QUESTIONS, MAX_USER_INPUT_CHARS
+from llm.client import generate_structured
+from prompts.templates import build_quiz_prompt
+from schemas import Quiz
+
+
+def generate_quiz(
+    text: str | None,
+    num_questions: int = 5,
+    language: str | None = None,
+) -> Quiz:
+    """Generate a validated Pydantic Quiz from the provided study material."""
+    if not text or not str(text).strip():
+        raise ValueError("Study material text is required to generate a quiz.")
+
+    clean_text = str(text).strip()
+    if len(clean_text) > MAX_USER_INPUT_CHARS:
+        raise ValueError(
+            f"Study material exceeds the {MAX_USER_INPUT_CHARS:,} character limit."
+        )
+
+    try:
+        requested = int(num_questions)
+    except (TypeError, ValueError):
+        requested = 5
+
+    safe_num_questions = max(1, min(requested, MAX_QUIZ_QUESTIONS))
+    prompt = build_quiz_prompt(
+        text=clean_text,
+        num_questions=safe_num_questions,
+        language=language,
+    )
+    return generate_structured(
+        prompt=prompt,
+        response_schema=Quiz,
+        temperature=0.3,
+    )
