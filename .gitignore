@@ -1,0 +1,18 @@
+# Environment & secrets
+.env
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Gradio / IDE artifacts
+.gradio/
+.vscode/
+.idea/
