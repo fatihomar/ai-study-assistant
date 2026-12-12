@@ -72,7 +72,7 @@ def new_chat():
 
 
 def fill_explain_prompt():
-    return gr.update(value="Explain LLMs in simple terms")
+    return gr.update(value="Explain this concept: ")
 
 
 def fill_summarize_prompt():

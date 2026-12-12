@@ -123,7 +123,7 @@ body, .gradio-container {
 .chat-panel .message h3,
 .chat-panel .prose,
 .chat-panel .prose * {
-    unicode-bidi: plaintext !important;
+    unicode-bidi: normal !important;
     text-align: start !important;
     line-height: 1.75 !important;
     font-family: 'Inter', 'Cairo', system-ui, sans-serif !important;
@@ -235,10 +235,18 @@ CUSTOM_JS = """
             updateInputDir(el);
         });
 
-        document.querySelectorAll(".chat-panel .message, .chat-panel p, .chat-panel li, .chat-panel h1, .chat-panel h2, .chat-panel h3, .chat-panel .prose").forEach((el) => {
-            if (el.getAttribute("dir") !== "auto") {
-                el.setAttribute("dir", "auto");
+        document.querySelectorAll(".chat-panel .message, .chat-panel .prose").forEach((el) => {
+            const text = el.textContent || "";
+            const isArabicBlock = arabicRegex.test(text);
+            const targetDir = isArabicBlock ? "rtl" : "ltr";
+            if (el.getAttribute("dir") !== targetDir) {
+                el.setAttribute("dir", targetDir);
             }
+            el.querySelectorAll("p, li, h1, h2, h3, ol, ul").forEach((child) => {
+                if (child.getAttribute("dir") !== targetDir) {
+                    child.setAttribute("dir", targetDir);
+                }
+            });
         });
     }
 
