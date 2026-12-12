@@ -1,3 +1,69 @@
-from .client import ask_ai, ask_ai_stream, generate_structured, get_client
+from .base import (
+    LLMAuthError,
+    LLMConnectionError,
+    LLMEmptyResponseError,
+    LLMError,
+    LLMProvider,
+    LLMRateLimitError,
+    LLMTimeoutError,
+    LLMValidationError,
+    ProviderConfig,
+)
+from .client import (
+    ask_ai,
+    ask_ai_async,
+    ask_ai_stream,
+    ask_ai_stream_async,
+    generate_structured,
+    generate_structured_async,
+)
+from .factory import (
+    create_provider,
+    get_provider,
+    get_provider_by_name,
+    list_providers,
+    register_provider,
+    reset_provider,
+    set_provider,
+)
+from .router import (
+    ModelRouter,
+    RouteConfig,
+    TaskType,
+    get_model_router,
+    reset_model_router,
+    route_task,
+    set_model_router,
+)
 
-__all__ = ["get_client", "ask_ai", "ask_ai_stream", "generate_structured"]
+__all__ = [
+    "LLMProvider",
+    "ProviderConfig",
+    "LLMError",
+    "LLMTimeoutError",
+    "LLMRateLimitError",
+    "LLMAuthError",
+    "LLMConnectionError",
+    "LLMEmptyResponseError",
+    "LLMValidationError",
+    "create_provider",
+    "get_provider",
+    "get_provider_by_name",
+    "set_provider",
+    "reset_provider",
+    "register_provider",
+    "list_providers",
+    "ModelRouter",
+    "RouteConfig",
+    "TaskType",
+    "get_model_router",
+    "set_model_router",
+    "reset_model_router",
+    "route_task",
+    "ask_ai",
+    "ask_ai_stream",
+    "generate_structured",
+    "ask_ai_async",
+    "ask_ai_stream_async",
+    "generate_structured_async",
+]

@@ -1,92 +1,156 @@
-from typing import Iterator, Type, TypeVar
-from google import genai
-from google.genai import types
+from typing import AsyncIterator, Iterator, Type, TypeVar
+
 from pydantic import BaseModel
 
-from config import (
-    MODEL_NAME,
-    REQUEST_TIMEOUT_MS,
-    RETRY_ATTEMPTS,
-    RETRY_INITIAL_DELAY,
-    RETRY_MAX_DELAY,
-    get_api_key,
-)
+from llm.base import LLMProvider
+from llm.factory import get_provider
+from llm.router import TaskType, get_model_router
 
 T = TypeVar("T", bound=BaseModel)
 
-_client: genai.Client | None = None
+
+def _resolve_execution(
+    default_temperature: float,
+    temperature: float | None = None,
+    provider: LLMProvider | None = None,
+    task: str | TaskType | None = None,
+) -> tuple[LLMProvider, float, str | None]:
+    """Resolve provider, temperature, and optional routed model without altering legacy calls."""
+    if task is None:
+        active_provider = provider or get_provider()
+        resolved_temp = default_temperature if temperature is None else float(temperature)
+        return active_provider, resolved_temp, None
+
+    router = get_model_router()
+    route = router.route(task=task, temperature=temperature)
+    active_provider = router.resolve_provider(route, explicit_provider=provider)
+    return active_provider, route.temperature, route.model_name
 
 
-def get_client() -> genai.Client:
-    """Return a lazily initialized Gemini API client with bounded timeout and retries."""
-    global _client
-    if _client is None:
-        _client = genai.Client(
-            api_key=get_api_key(),
-            http_options=types.HttpOptions(
-                timeout=REQUEST_TIMEOUT_MS,
-                retry_options=types.HttpRetryOptions(
-                    attempts=RETRY_ATTEMPTS,
-                    initial_delay=RETRY_INITIAL_DELAY,
-                    max_delay=RETRY_MAX_DELAY,
-                ),
-            ),
-        )
-    return _client
+# ===== Synchronous Public Facade =====
 
-
-def ask_ai(prompt: str, temperature: float = 0.3) -> str:
-    """Send a prompt to Gemini and return the full text response."""
-    response = get_client().models.generate_content(
-        model=MODEL_NAME,
-        contents=prompt,
-        config=types.GenerateContentConfig(temperature=temperature),
+def ask_ai(
+    prompt: str,
+    temperature: float | None = None,
+    provider: LLMProvider | None = None,
+    task: str | TaskType | None = None,
+) -> str:
+    """Send a prompt synchronously using the active (or injected/routed) LLMProvider."""
+    active_provider, resolved_temp, routed_model = _resolve_execution(
+        default_temperature=0.3,
+        temperature=temperature,
+        provider=provider,
+        task=task,
+    )
+    return active_provider.generate(
+        prompt=prompt,
+        temperature=resolved_temp,
+        model=routed_model,
     )
 
-    if not response.text:
-        raise RuntimeError("The AI model returned an empty response.")
 
-    return response.text
-
-
-def ask_ai_stream(prompt: str, temperature: float = 0.3) -> Iterator[str]:
-    """Stream text chunks from Gemini as they are generated."""
-    stream = get_client().models.generate_content_stream(
-        model=MODEL_NAME,
-        contents=prompt,
-        config=types.GenerateContentConfig(temperature=temperature),
+def ask_ai_stream(
+    prompt: str,
+    temperature: float | None = None,
+    provider: LLMProvider | None = None,
+    task: str | TaskType | None = None,
+) -> Iterator[str]:
+    """Stream text chunks synchronously from the active (or injected/routed) LLMProvider."""
+    active_provider, resolved_temp, routed_model = _resolve_execution(
+        default_temperature=0.3,
+        temperature=temperature,
+        provider=provider,
+        task=task,
     )
-
-    emitted_any = False
-    for chunk in stream:
-        chunk_text = getattr(chunk, "text", None)
-        if chunk_text:
-            emitted_any = True
-            yield chunk_text
-
-    if not emitted_any:
-        raise RuntimeError("The AI model returned an empty streamed response.")
+    return active_provider.stream(
+        prompt=prompt,
+        temperature=resolved_temp,
+        model=routed_model,
+    )
 
 
 def generate_structured(
     prompt: str,
     response_schema: Type[T],
-    temperature: float = 0.1,
+    temperature: float | None = None,
+    provider: LLMProvider | None = None,
+    task: str | TaskType | None = None,
 ) -> T:
-    """Generate a JSON response validated against a Pydantic schema."""
-    response = get_client().models.generate_content(
-        model=MODEL_NAME,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            temperature=temperature,
-            response_mime_type="application/json",
-            response_schema=response_schema,
-        ),
+    """Generate a Pydantic-validated response synchronously."""
+    active_provider, resolved_temp, routed_model = _resolve_execution(
+        default_temperature=0.1,
+        temperature=temperature,
+        provider=provider,
+        task=task,
+    )
+    return active_provider.generate_structured(
+        prompt=prompt,
+        response_schema=response_schema,
+        temperature=resolved_temp,
+        model=routed_model,
     )
 
-    if not response.text:
-        raise RuntimeError(
-            f"The AI model returned an empty {response_schema.__name__} response."
-        )
 
-    return response_schema.model_validate_json(response.text)
+# ===== Asynchronous Public Facade =====
+
+async def ask_ai_async(
+    prompt: str,
+    temperature: float | None = None,
+    provider: LLMProvider | None = None,
+    task: str | TaskType | None = None,
+) -> str:
+    """Send a prompt asynchronously without blocking the event loop."""
+    active_provider, resolved_temp, routed_model = _resolve_execution(
+        default_temperature=0.3,
+        temperature=temperature,
+        provider=provider,
+        task=task,
+    )
+    return await active_provider.generate_async(
+        prompt=prompt,
+        temperature=resolved_temp,
+        model=routed_model,
+    )
+
+
+async def ask_ai_stream_async(
+    prompt: str,
+    temperature: float | None = None,
+    provider: LLMProvider | None = None,
+    task: str | TaskType | None = None,
+) -> AsyncIterator[str]:
+    """Stream text chunks asynchronously from the active (or injected/routed) LLMProvider."""
+    active_provider, resolved_temp, routed_model = _resolve_execution(
+        default_temperature=0.3,
+        temperature=temperature,
+        provider=provider,
+        task=task,
+    )
+    async for chunk in active_provider.stream_async(
+        prompt=prompt,
+        temperature=resolved_temp,
+        model=routed_model,
+    ):
+        yield chunk
+
+
+async def generate_structured_async(
+    prompt: str,
+    response_schema: Type[T],
+    temperature: float | None = None,
+    provider: LLMProvider | None = None,
+    task: str | TaskType | None = None,
+) -> T:
+    """Generate a Pydantic-validated response asynchronously."""
+    active_provider, resolved_temp, routed_model = _resolve_execution(
+        default_temperature=0.1,
+        temperature=temperature,
+        provider=provider,
+        task=task,
+    )
+    return await active_provider.generate_structured_async(
+        prompt=prompt,
+        response_schema=response_schema,
+        temperature=resolved_temp,
+        model=routed_model,
+    )
