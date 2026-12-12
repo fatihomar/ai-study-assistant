@@ -26,7 +26,7 @@ def study_chat(user_message: str | None) -> str:
     )
 
     try:
-        response = ask_ai(prompt, temperature=0.3)
+        response = ask_ai(prompt, task="chat")
     except Exception as error:
         return handle_user_error(error, context="study_chat")
 

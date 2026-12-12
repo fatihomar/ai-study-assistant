@@ -1,4 +1,4 @@
-from llm.client import generate_structured
+from llm.client import generate_structured, generate_structured_async
 from prompts.templates import build_router_prompt
 from schemas import ToolDecision
 from tools.registry import AVAILABLE_TOOLS, TOOL_DESCRIPTIONS
@@ -6,7 +6,7 @@ from utils.formatting import format_quiz_result
 
 
 def select_tool(user_message: str, recent_context: str = "") -> ToolDecision:
-    """Decide whether a study tool is required for the latest user message."""
+    """Decide synchronously whether a study tool is required for the latest user message."""
     prompt = build_router_prompt(
         user_message=user_message,
         tool_descriptions=TOOL_DESCRIPTIONS,
@@ -15,7 +15,24 @@ def select_tool(user_message: str, recent_context: str = "") -> ToolDecision:
     return generate_structured(
         prompt=prompt,
         response_schema=ToolDecision,
-        temperature=0.1,
+        task="tool_routing",
+    )
+
+
+async def select_tool_async(
+    user_message: str,
+    recent_context: str = "",
+) -> ToolDecision:
+    """Decide asynchronously whether a study tool is required for the latest user message."""
+    prompt = build_router_prompt(
+        user_message=user_message,
+        tool_descriptions=TOOL_DESCRIPTIONS,
+        recent_context=recent_context,
+    )
+    return await generate_structured_async(
+        prompt=prompt,
+        response_schema=ToolDecision,
+        task="tool_routing",
     )
 
 

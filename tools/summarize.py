@@ -28,4 +28,4 @@ def summarize_text(
         summary_length=valid_length,
         language=language,
     )
-    return ask_ai(prompt, temperature=0.3)
+    return ask_ai(prompt, task="summarize")

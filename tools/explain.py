@@ -25,4 +25,4 @@ def explain_concept(
         level=valid_level,
         language=language,
     )
-    return ask_ai(prompt, temperature=0.3)
+    return ask_ai(prompt, task="explain")
