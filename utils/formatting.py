@@ -5,6 +5,14 @@ from typing import Any
 from pydantic import ValidationError
 
 from config import MAX_CHARS_PER_MESSAGE, MAX_HISTORY_MESSAGES
+from llm.base import (
+    LLMAuthError,
+    LLMConnectionError,
+    LLMEmptyResponseError,
+    LLMRateLimitError,
+    LLMTimeoutError,
+    LLMValidationError,
+)
 from schemas import Quiz
 
 logger = logging.getLogger("study_assistant.errors")
@@ -68,46 +76,59 @@ def format_quiz_result(quiz: Quiz) -> str:
 
 
 def handle_user_error(error: Exception, context: str = "request") -> str:
-    """Log technical details for developers and return a safe, user-friendly message."""
+    """Log technical details for developers and return a safe, provider-agnostic user message."""
     logger.exception("Error during %s: %s", context, type(error).__name__)
 
     error_name = type(error).__name__.lower()
     raw_msg = str(error).lower()
 
     if (
-        isinstance(error, TimeoutError)
+        isinstance(error, (LLMTimeoutError, TimeoutError))
         or "timeout" in error_name
         or "timed out" in raw_msg
-        or "deadline" in raw_msg
     ):
         return "The request took too long to complete. Please try again in a moment."
 
-    if "429" in raw_msg or "resource_exhausted" in raw_msg or "rate limit" in raw_msg:
+    if (
+        isinstance(error, LLMRateLimitError)
+        or "429" in raw_msg
+        or "rate limit" in raw_msg
+        or "too many requests" in raw_msg
+    ):
         return (
             "The AI service is temporarily busy due to rate limits. "
             "Please wait a few seconds and try again."
         )
 
     if (
-        "api_key" in raw_msg
-        or "ai_study_key" in raw_msg
+        isinstance(error, LLMAuthError)
+        or "api_key" in raw_msg
+        or "api key" in raw_msg
         or "401" in raw_msg
         or "403" in raw_msg
-        or "permission_denied" in raw_msg
         or "unauthenticated" in raw_msg
+        or "unauthorized" in raw_msg
     ):
         return (
             "The AI service is not properly configured right now. "
             "Please check the environment configuration and server logs."
         )
 
-    if "connect" in error_name or "getaddrinfo" in raw_msg or "connection" in raw_msg:
+    if (
+        isinstance(error, (LLMConnectionError, ConnectionError))
+        or "connect" in error_name
+        or "getaddrinfo" in raw_msg
+        or "connection" in raw_msg
+    ):
         return (
             "Could not reach the AI service. "
             "Please check your internet connection and try again."
         )
 
-    if isinstance(error, (ValidationError, ValueError)):
+    if isinstance(error, LLMEmptyResponseError):
+        return "The AI service returned an empty response. Please try again."
+
+    if isinstance(error, (LLMValidationError, ValidationError, ValueError)):
         return (
             "I couldn't process that response cleanly. "
             "Please try rephrasing your request or providing clearer study material."
