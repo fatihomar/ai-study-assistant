@@ -1,216 +1,139 @@
-# AI Study Assistant
+# 🎓 AI Study Assistant
 
-An applied AI tutoring application powered by **Google Gemini** (`google-genai`), **Pydantic**, and **Gradio**. It helps students understand academic concepts, summarize study materials, generate structured multiple-choice quizzes, and hold multi-turn study conversations in **English, Arabic, and Turkish**.
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Google Gemini](https://img.shields.io/badge/LLM-Google%20Gemini-4285F4?logo=google&logoColor=white)
+![Pydantic](https://img.shields.io/badge/Validation-Pydantic%20v2-E92063)
+![Gradio](https://img.shields.io/badge/UI-Gradio%206-FF7C00)
+![Tests](https://img.shields.io/badge/Tests-51%20Passing-2EA44F)
 
----
-
-## 1. Project Overview
-
-**AI Study Assistant** evolved from a step-by-step educational Jupyter Notebook into a modular, maintainable Python application. Instead of hardcoding a single prompt, it uses a **structured-output AI Agent** that inspects each user request, selects the appropriate study tool via a Pydantic schema (`ToolDecision`), validates tool arguments, and streams responses back to a responsive Gradio chat interface.
-
----
-
-## 2. Main Features
-
-- **Concept Explanation (`explain_concept`)**: Explains academic topics at **Beginner**, **Intermediate**, or **Advanced** depth using a structured 4-part format (Definition, How it works, Practical example, Key takeaways).
-- **Material Summarization (`summarize_text`)**: Produces grounded summaries (**Short**, **Medium**, or **Long**) using only the provided study material.
-- **Structured Quiz Generation (`generate_quiz`)**: Generates validated multiple-choice quizzes using Pydantic schemas (`Quiz`, `QuizQuestion`) with clean `A–D` options, correct answers, and explanations.
-- **Multi-Turn Study Chat (`study_chat` & Agent Memory)**: Maintains bounded conversation context for follow-up questions while preventing history corruption on errors.
-- **Structured-Output AI Agent**: Routes requests automatically between tools and general conversation without external agent frameworks.
-- **Live Streaming & Multilingual Support**: Streams responses chunk-by-chunk via Gemini's streaming API with automatic language detection and RTL/LTR direction switching for Arabic, English, and Turkish.
-- **Resilient Gradio UI**: Immediate pending state (`Thinking...`), duplicate-request prevention (`concurrency_limit=1`), request cancellation on **New Chat**, and user-safe error messages.
+A modular Applied AI tutoring application built with **Python**, **Google Gemini (`google-genai`)**, **Pydantic**, and **Gradio**. It uses a structured-output AI Agent, provider abstraction, native async support, and rule-based model routing to explain concepts, summarize notes, generate quizzes, and hold multilingual study conversations (**English, Arabic, and Turkish**).
 
 ---
 
-## 3. Technologies Used
+## Features
 
-| Technology | Purpose |
-|---|---|
-| **Python 3.11+** | Core runtime and modular architecture |
-| **Google GenAI SDK (`google-genai`)** | Gemini text generation, streaming, and JSON structured outputs |
-| **Pydantic v2** | Strict schema validation for quiz outputs and agent tool decisions |
-| **Gradio 6** | Interactive web chat UI, state management, queuing, and streaming |
-| **python-dotenv** | Local environment variable loading from `.env` |
-| **unittest / unittest.mock** | Automated unit and integration testing (standard library) |
+- **Structured AI Agent** — Routes user messages via a Pydantic `ToolDecision` schema (`explain_concept`, `summarize_text`, `generate_quiz`, or general study chat).
+- **Provider Abstraction (`llm/`)** — Isolates vendor SDK code (`google.genai`) inside `GeminiProvider` behind a unified `LLMProvider` contract with Dependency Injection and a Provider Factory.
+- **Sync & Native Async APIs** — Full parity across `ask_ai`, `ask_ai_stream`, and `generate_structured` (plus `_async` counterparts via native `client.aio` without blocking the event loop).
+- **Rule-Based Model Routing** — Maps tasks (`explain`, `summarize`, `quiz`, `chat`, `tool_routing`) to configurable models, temperatures, and providers via environment variables.
+- **Responsive Gradio UI** — Live SSE streaming, duplicate-request protection (`concurrency_limit=1`), request cancellation on **New Chat**, and automatic RTL/LTR direction for Arabic/English.
+- **Safe Error Handling** — Translates provider failures into unified `LLMError` types, logs diagnostics for developers, and keeps conversation history unpolluted.
 
 ---
 
-## 4. Project Architecture
-
-The application follows a strict one-way layered architecture with zero circular dependencies:
+## Architecture
 
 ```text
 app.py
-  └── ui/interface.py (+ ui/styles.py)
-        └── agent/study_agent.py
-              ├── agent/router.py
-              │     └── tools/registry.py
-              │           ├── tools/explain.py
-              │           ├── tools/summarize.py
-              │           ├── tools/quiz.py
-              │           └── tools/chat.py
-              ├── prompts/templates.py
-              ├── utils/language.py & utils/formatting.py
-              ├── schemas.py
-              └── llm/client.py
-                    └── config.py (.env)
+ └── ui/                  Gradio Blocks, streaming handlers, CSS & RTL/LTR JS
+      └── agent/          Tool router (select_tool) & sync/async agent orchestration
+           ├── tools/     explain, summarize, quiz, chat + tool registry
+           ├── prompts/   System instructions & prompt builders
+           ├── utils/     Language detection, history sanitization, error mapping
+           └── llm/
+                ├── client.py          Sync + Async Facade with Dependency Injection
+                ├── router.py          Rule-based ModelRouter (task -> model/temp/provider)
+                ├── factory.py         Provider registry & instantiation (LLM_PROVIDER)
+                ├── base.py            LLMProvider ABC, ProviderConfig, LLMError hierarchy
+                └── gemini_provider.py Sole module importing google.genai (sync + aio)
 ```
 
 ---
 
-## 5. Project Structure
+## Project Structure
 
 ```text
 AI_Study_Assistant/
-├── app.py                  # Application entry point (launches Gradio)
-├── config.py               # Environment config, timeouts, retries, logging, Colab detection
-├── schemas.py              # Pydantic models (QuizQuestion, Quiz, ToolArguments, ToolDecision)
-├── requirements.txt        # Python dependencies
-├── .env.example            # Template for required environment variables
-├── .gitignore              # Excludes .env, virtual environments, and caches
-├── README.md               # Project documentation
-│
-├── ui/
-│   ├── __init__.py
-│   ├── interface.py        # Gradio Blocks layout, streaming send_message, new_chat, events
-│   └── styles.py           # Custom CSS theme and RTL/LTR auto-direction JavaScript
-│
-├── agent/
-│   ├── __init__.py
-│   ├── router.py           # Structured tool selection (select_tool) and execution (execute_tool)
-│   └── study_agent.py      # Agent orchestration (study_agent, gradio_agent_stream)
-│
-├── tools/
-│   ├── __init__.py
-│   ├── registry.py         # AVAILABLE_TOOLS mapping and TOOL_DESCRIPTIONS metadata
-│   ├── explain.py          # Explain Concept feature
-│   ├── summarize.py        # Summarize Text feature
-│   ├── quiz.py             # Pydantic-validated Quiz Generator
-│   └── chat.py             # Standalone Study Chat with conversation history
-│
-├── prompts/
-│   ├── __init__.py
-│   └── templates.py        # System instructions and prompt builder functions
-│
-├── utils/
-│   ├── __init__.py
-│   ├── language.py         # Language detection (Arabic, Turkish, English)
-│   └── formatting.py       # History sanitization, bounded context, quiz & error formatting
-│
-├── llm/
-│   ├── __init__.py
-│   └── client.py           # Lazily initialized Gemini client, ask_ai, ask_ai_stream, generate_structured
-│
-└── tests/
-    ├── __init__.py
-    ├── test_unit.py        # Unit tests for tools, schemas, utilities, error handling, config
-    └── test_integration.py # Integration tests for agent, streaming, Gradio wiring & concurrency
+├── app.py                 # Application entry point
+├── config.py              # Environment config, timeouts, retries, logging
+├── schemas.py             # Pydantic models (Quiz, QuizQuestion, ToolDecision)
+├── llm/                   # Provider abstraction, GeminiProvider, factory, router, facade
+├── agent/                 # Structured tool selection and streaming agent
+├── tools/                 # explain, summarize, quiz, chat, registry
+├── prompts/               # Instructions and prompt templates
+├── utils/                 # Language detection, formatting, error sanitization
+├── ui/                    # Gradio interface and styling
+└── tests/                 # 51 offline unit, integration, provider, async & router tests
 ```
 
 ---
 
-## 6. Installation Instructions
-
-1. Navigate into the project directory:
-   ```bash
-   cd AI_Study_Assistant
-   ```
-2. Create and activate a Python virtual environment:
-   - **Windows (PowerShell):**
-     ```powershell
-     python -m venv .venv
-     .\.venv\Scripts\Activate.ps1
-     ```
-   - **macOS / Linux:**
-     ```bash
-     python3 -m venv .venv
-     source .venv/bin/activate
-     ```
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
----
-
-## 7. Environment Variable Configuration
-
-Copy `.env.example` to `.env` and add your Google Gemini API key:
-
-```env
-AI_STUDY_KEY=your_gemini_api_key_here
-# Optional overrides:
-# GEMINI_MODEL=gemini-3.5-flash-lite
-# GRADIO_SHARE=false
-# LOG_LEVEL=INFO
-```
-
-> **Security Note:** `.env` is listed in `.gitignore`. Never commit API keys or secrets to version control. When running in Google Colab, `config.py` also supports reading `AI_STUDY_KEY` from Colab Secrets (`google.colab.userdata`).
-
----
-
-## 8. How to Run the Application
-
-Start the Gradio application with:
+## Quick Start
 
 ```bash
+# 1. Clone and enter the project
+git clone https://github.com/fatihomar/ai-study-assistant.git
+cd ai-study-assistant
+
+# 2. Create a virtual environment and install dependencies
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1   # Windows PowerShell (macOS/Linux: source .venv/bin/activate)
+pip install -r requirements.txt
+
+# 3. Configure environment variables
+cp .env.example .env           # Add your AI_STUDY_KEY inside .env
+
+# 4. Run the application
 python app.py
 ```
 
-Then open the local URL printed in your terminal (typically `http://127.0.0.1:7860`).
-
-- Locally, `share` defaults to `False` for fast, reliable connections without tunnel drops.
-- Inside Google Colab, `share` automatically defaults to `True` so the interface remains accessible.
+Open the local URL printed in the terminal (default `http://127.0.0.1:7860`).
 
 ---
 
-## 9. How the AI Agent Works
+## Configuration
 
-Each user message follows a clean, predictable pipeline:
-
-1. **Sanitize & Bound History**: `sanitize_history` validates state integrity and `format_conversation_context` keeps the most recent turns within safe character limits.
-2. **Structured Tool Routing (`select_tool`)**: Gemini returns JSON validated against the Pydantic `ToolDecision` schema (`use_tool`, `tool_name`, `response_language`, and `arguments`).
-3. **Language Resolution**: Deterministic script/keyword detection (`detect_language`) works together with `decision.response_language` so Arabic, Turkish, and English prompts always receive responses in the matching language.
-4. **Validated Execution & Live Streaming**:
-   - Missing required arguments gracefully fall back to asking the user for clarification.
-   - `explain_concept`, `summarize_text`, and general study chat stream live chunks via `ask_ai_stream`.
-   - `generate_quiz` returns a Pydantic-validated `Quiz` formatted cleanly with `format_quiz_result`.
-5. **Safe State Commit**: User and assistant turns are committed to `history_state` only after a successful response; errors are logged for developers and shown safely in the UI without polluting conversation memory.
+| Variable | Default | Description |
+|---|---|---|
+| `LLM_PROVIDER` | `gemini` | Active provider (`gemini`, or any registered provider) |
+| `AI_STUDY_KEY` | *(required)* | Gemini API key (also checks `GEMINI_API_KEY` and Colab Secrets) |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Default model for Gemini |
+| `LLM_MODEL_<TASK>` | *(fallback to default)* | Per-task model override (`EXPLAIN`, `SUMMARIZE`, `QUIZ`, `CHAT`, `TOOL_ROUTING`) |
+| `LLM_PROVIDER_<TASK>` | *(fallback to default)* | Optional per-task provider override |
+| `GRADIO_SHARE` | `false` (`true` in Colab) | Controls public Gradio share link |
 
 ---
 
-## 10. Explanation of Available Tools
+## Programmatic Usage (Sync & Async)
 
-| Tool Name | Module | Inputs | Behavior |
-|---|---|---|---|
-| `explain_concept` | `tools/explain.py` | `concept`, `level` (`Beginner`/`Intermediate`/`Advanced`), `language` | Explains a topic with Definition, How it works, Practical example, and Key takeaways |
-| `summarize_text` | `tools/summarize.py` | `text`, `summary_length` (`Short`/`Medium`/`Long`), `language` | Summarizes provided study material into Main Idea, Key Points, Important Terms, and Short Recap |
-| `generate_quiz` | `tools/quiz.py` | `text`, `num_questions` (clamped `1–15`), `language` | Generates multiple-choice questions validated with Pydantic `Quiz` / `QuizQuestion` |
-| `study_chat` | `tools/chat.py` | `user_message` | Multi-turn tutor chat with bounded, error-safe conversation memory |
+```python
+import asyncio
+from llm import ask_ai, ask_ai_async, ask_ai_stream_async, generate_structured_async
+from schemas import Quiz
+
+# Synchronous call with automatic task routing
+explanation = ask_ai("Explain overfitting simply.", task="explain")
+
+# Non-blocking concurrent async calls + async streaming
+async def main():
+    text, quiz = await asyncio.gather(
+        ask_ai_async("Explain transformers briefly.", task="explain"),
+        generate_structured_async("Supervised learning uses labeled data.", Quiz, task="quiz"),
+    )
+    async for chunk in ask_ai_stream_async("Summarize this topic.", task="summarize"):
+        print(chunk, end="", flush=True)
+```
+
+### Adding Another Provider (e.g., OpenAI)
+
+1. Subclass `LLMProvider` in `llm/openai_provider.py` and map SDK errors to `LLMError`.
+2. Register it in `llm/factory.py` with `register_provider("openai", ...)`.
+3. Set `LLM_PROVIDER=openai` and `OPENAI_API_KEY=...` in `.env` — **no changes needed** in `tools/`, `agent/`, or `ui/`.
 
 ---
 
-## 11. Testing Instructions
+## Testing
 
-Run the complete automated unit and integration test suite (uses mocks for Gemini API calls so it runs fast and offline):
+All 51 automated tests use mocks and fake providers (fast, deterministic, zero API cost):
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-To run unit tests or integration tests individually:
-
-```bash
-python -m unittest tests/test_unit.py -v
-python -m unittest tests/test_integration.py -v
-```
-
 ---
 
-## 12. Known Limitations
+## Scope & Notes
 
-- **Two-Step Routing Latency**: Because tool selection uses a structured Gemini call before generating the final response, each turn makes up to two API calls (mitigated by a compact router prompt, bounded context, and live streaming for the response).
-- **In-Memory Session State**: Conversation history is kept per Gradio session in `gr.State` and is cleared when refreshing the page or clicking **New Chat** (no persistent database storage).
-- **Input Size Limit**: Inputs are capped at `20,000` characters (`MAX_USER_INPUT_CHARS` in `config.py`) to avoid latency spikes and token-limit failures; very long study texts should be summarized in sections.
-- **No Document Ingestion / RAG**: File uploads, PDF parsing, embeddings, and vector retrieval are intentionally outside the scope of this project.
-- **Quiz Generation Non-Streamed**: Quizzes require a complete JSON payload for Pydantic validation before rendering, so they display a status indicator until validation finishes.
+- **In-memory sessions:** Chat history lives in Gradio's `gr.State` per session (no database).
+- **Input guardrails:** Inputs are capped at `20,000` characters; quiz length is clamped to `1–15` questions.
+- **Focused scope:** Document upload / PDF ingestion / RAG are intentionally out of scope.
